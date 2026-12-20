@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>پنل مدیر</title><link rel="stylesheet" href="/style.css"></head>
+<body><main class="wrap">
+  <header class="top"><div><div class="eyebrow">مدیریت</div><h1>دستگاه‌های ثبت‌شده</h1></div><button id="refresh" class="secondary hidden">به‌روزرسانی</button></header>
+  <section class="panel" id="loginBox">
+    <h2>ورود مدیر</h2><label for="password">رمز عبور</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="رمز مدیر را وارد کنید">
+    <button id="login">ورود</button><p id="loginStatus" class="status"></p>
+  </section>
+  <section id="dashboard" class="hidden">
+    <div class="toolbar"><span id="count" class="muted"></span><button id="logout" class="secondary">خروج</button></div>
+    <div id="records" class="records"></div>
+  </section>
+</main>
+<script>
+let token = "";
+const $ = id => document.getElementById(id);
+const headers = () => ({ "Authorization": "Bearer " + token });
+$("login").onclick = async () => {
+  $("loginStatus").textContent = "در حال بررسی…";
+  const r = await fetch("/api/login", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:$("password").value})});
+  const d = await r.json();
+  if (!r.ok) { $("loginStatus").textContent = d.error || "خطا"; return; }
+  token = d.token; $("loginBox").classList.add("hidden"); $("dashboard").classList.remove("hidden"); $("refresh").classList.remove("hidden"); load();
+};
+async function load() {
+  const r = await fetch("/api/devices", {headers:headers()});
+  if (!r.ok) { $("records").textContent = "نشست پایان یافته؛ دوباره وارد شوید."; return; }
+  const data = await r.json(); $("count").textContent = data.length + " گزارش";
+  const root = $("records"); root.replaceChildren();
+  if (!data.length) { root.textContent = "هنوز گزارشی ثبت نشده است."; return; }
+  data.forEach(d => {
+    const card = document.createElement("article"); card.className = "panel record";
+    const title = document.createElement("h2"); title.textContent = d.browser || "دستگاه";
+    const date = document.createElement("p"); date.className = "muted small"; date.textContent = new Date(d.receivedAt).toLocaleString("fa-IR");
+    const dl = document.createElement("dl");
+    const rows = [
+      ["پلتفرم",d.platform],["زبان",d.language],["منطقه زمانی",d.timezone],["نمایشگر",d.screen],
+      ["تخمین RAM دستگاه (GB)",d.deviceMemoryGB ?? "در دسترس نیست"],
+      ["هسته‌های CPU",d.cpuCores ?? "در دسترس نیست"],
+      ["باتری",d.battery ? `${d.battery.levelPercent ?? "؟"}٪ | ${d.battery.charging ? "در حال شارژ" : "شارژ نمی‌شود"}` : "در دسترس نیست"],
+      ["فضای مرورگر (استفاده/سهمیه MB)",d.browserStorage ? `${d.browserStorage.usageMB ?? "؟"} / ${d.browserStorage.quotaMB ?? "؟"}` : "در دسترس نیست"],
+      ["نوع اتصال",d.connection]
+    ];
+    rows.forEach(([k,v]) => { const dt=document.createElement("dt"); dt.textContent=k; const dd=document.createElement("dd"); dd.textContent=v; dl.append(dt,dd); });
+    const del=document.createElement("button"); del.className="danger"; del.textContent="حذف گزارش";
+    del.onclick=async()=>{ await fetch("/api/devices/"+encodeURIComponent(d.id),{method:"DELETE",headers:headers()}); load(); };
+    card.append(title,date,dl,del); root.append(card);
+  });
+}
+$("refresh").onclick = load;
+$("logout").onclick = async () => { await fetch("/api/logout",{method:"POST",headers:headers()}); token=""; $("dashboard").classList.add("hidden"); $("loginBox").classList.remove("hidden"); $("refresh").classList.add("hidden"); $("password").value=""; };
+</script></body></html>

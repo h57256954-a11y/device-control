@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>بررسی مشخصات دستگاه</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <section class="panel">
+    <div class="eyebrow">گزارش تشخیصی دستگاه</div>
+    <h1>ارسال اطلاعات دستگاه</h1>
+    <p class="muted">این صفحه فقط اطلاعات فنی محدودی را که مرورگر در اختیارش می‌گذارد جمع‌آوری می‌کند.</p>
+    <div class="notice">
+      با زدن «موافقت و ارسال»، موارد زیر برای مدیر این پنل فرستاده می‌شود:
+      نوع مرورگر و پلتفرم، زبان و منطقه زمانی، اندازه نمایشگر، تعداد هسته‌های پردازنده (اگر موجود باشد)،
+      تخمین حافظه دستگاه (اگر موجود باشد)، وضعیت باتری (اگر مرورگر اجازه دهد)،
+      و میزان فضای اختصاص‌یافته به داده‌های همین وب‌سایت (اگر موجود باشد).
+    </div>
+    <p class="muted small">این صفحه به پیامک‌ها، مخاطبین، عکس‌ها، فایل‌ها، رمزها، موقعیت مکانی یا تنظیمات خصوصی گوشی دسترسی ندارد. اطلاعات باتری و حافظه در همه گوشی‌ها/مرورگرها قابل دریافت نیست. فضای ذخیره‌سازی نمایش‌داده‌شده مربوط به همین سایت است، نه کل حافظه گوشی.</p>
+    <div class="actions">
+      <button id="agree">موافقت و ارسال</button>
+      <button class="secondary" id="decline">موافق نیستم</button>
+    </div>
+    <p id="status" class="status" role="status"></p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function browserName(ua) {
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/Firefox\//.test(ua)) return "Firefox";
+  if (/SamsungBrowser\//.test(ua)) return "Samsung Internet";
+  if (/Chrome\//.test(ua)) return "Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "مرورگر نامشخص";
+}
+async function collectDiagnostics() {
+  const n = navigator, out = {
+    browser: browserName(n.userAgent) + " | " + n.userAgent.slice(0, 110),
+    platform: n.userAgentData?.platform || n.platform || "نامشخص",
+    language: n.language || "نامشخص",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "نامشخص",
+    screen: `${screen.width}×${screen.height}`,
+    deviceMemoryGB: Number.isFinite(n.deviceMemory) ? n.deviceMemory : null,
+    cpuCores: Number.isFinite(n.hardwareConcurrency) ? n.hardwareConcurrency : null,
+    battery: null, browserStorage: null,
+    connection: n.connection?.effectiveType || n.connection?.type || "نامشخص"
+  };
+  // Battery API is optional and commonly unavailable, especially on some mobile browsers.
+  if (typeof n.getBattery === "function") {
+    try {
+      const b = await n.getBattery();
+      out.battery = { levelPercent: Math.round(b.level * 100), charging: !!b.charging };
+    } catch (_) {}
+  }
+  // This is the website's browser storage estimate, not the phone's total free space.
+  if (n.storage?.estimate) {
+    try {
+      const s = await n.storage.estimate();
+      out.browserStorage = {
+        usageMB: Number.isFinite(s.usage) ? Math.round(s.usage / 1048576 * 10) / 10 : null,
+        quotaMB: Number.isFinite(s.quota) ? Math.round(s.quota / 1048576 * 10) / 10 : null
+      };
+    } catch (_) {}
+  }
+  return out;
+}
+$("agree").addEventListener("click", async () => {
+  $("agree").disabled = true;
+  $("status").textContent = "در حال جمع‌آوری و ارسال اطلاعات مجاز مرورگر…";
+  try {
+    const data = await collectDiagnostics();
+    const r = await fetch("/api/submit", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data) });
+    if (!r.ok) throw new Error("ارسال ناموفق بود");
+    $("status").textContent = "اطلاعات تشخیصی قابل‌دسترسی با موفقیت ارسال شد.";
+  } catch (e) {
+    $("status").textContent = "ارسال انجام نشد. لطفاً بعداً دوباره تلاش کنید.";
+    $("agree").disabled = false;
+  }
+});
+$("decline").addEventListener("click", () => {
+  $("status").textContent = "چیزی ارسال نشد. می‌توانید این صفحه را ببندید.";
+  $("agree").disabled = true;
+});
+</script>
+</body></html>
